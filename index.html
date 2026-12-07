@@ -62,6 +62,21 @@
         </label>
         <div id="import-status" class="status-card" style="display:none;"></div>
 
+        <div class="status-card">
+          <div class="import-card-title">Save from Direct Audio URL</div>
+          <p class="import-card-desc">Paste a direct link to an audio file (<code>.mp3</code>, <code>.m4a</code>, <code>.wav</code>, <code>.ogg</code>, <code>.flac</code>) to download and save it 100% offline in IndexedDB.</p>
+          <div class="import-form-stack">
+            <input id="direct-audio-url" class="field-input" type="url" placeholder="https://example.com/song.mp3" />
+            <div class="import-form-grid">
+              <input id="direct-audio-title" class="field-input" type="text" placeholder="Title (optional)" />
+              <input id="direct-audio-artist" class="field-input" type="text" placeholder="Artist (optional)" />
+            </div>
+            <input id="direct-audio-cover" class="field-input" type="url" placeholder="Cover Image URL (optional)" />
+            <button id="btn-direct-save" class="btn-pill primary" type="button">Save Offline</button>
+          </div>
+          <div id="direct-import-status" class="direct-status" style="display:none;"></div>
+        </div>
+
         <div class="status-card" style="margin-bottom:14px;">
           <div style="font-weight:700;font-size:15px;color:var(--text);margin-bottom:6px;">Import from Link (Spotify / YouTube Music)</div>
           <p style="margin:0 0 10px;font-size:13px;color:var(--text-muted);">Paste a Spotify or YouTube Music URL to fetch metadata and generate a <code>songs.json</code> entry. Full offline audio files must be placed in <code>./songs/</code> and pushed to GitHub.</p>
@@ -322,8 +337,8 @@
         }
       }
 
-      async function extractMetadata(file) {
-        const fallback = parseFilename(file.name);
+      async function extractMetadata(file, filenameFallback = '') {
+        const fallback = parseFilename(file.name || filenameFallback || 'Untitled Track');
         let title = fallback.title;
         let artist = fallback.artist;
         let artwork = null;
@@ -624,6 +639,36 @@
         updatePlayButtons();
       }
 
+      function blobToDataURL(blob) {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      function downloadTrackFile(track) {
+        if (!track || !track.blob) return;
+        const mime = (track.blob.type || '').toLowerCase();
+        let ext = 'mp3';
+        if (mime.includes('mp4') || mime.includes('m4a') || mime.includes('aac')) ext = 'm4a';
+        else if (mime.includes('wav')) ext = 'wav';
+        else if (mime.includes('ogg')) ext = 'ogg';
+        else if (mime.includes('flac')) ext = 'flac';
+
+        const rawName = track.serverFile || track.fileName || `${track.artist || 'Unknown'} - ${track.title || 'Track'}.${ext}`;
+        const safeName = rawName.replace(/[\\/:*?"<>|]/g, '_').trim() || `track.${ext}`;
+        const url = URL.createObjectURL(track.blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = safeName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
       function createTrackRow(track, index, listIds, options = {}) {
         const current = getCurrentTrack();
         const isPlaying = current && current.id === track.id;
@@ -636,11 +681,17 @@
             <div class="track-meta">${escapeHtml(track.artist)} • ${formatTime(track.duration)}</div>
           </div>
           <div class="track-actions">
+            ${options.onDownload ? `<button class="icon-btn btn-dl-track" title="Download Track File" aria-label="Download Track File">⬇</button>` : ''}
             ${options.onAdd ? `<button class="icon-btn btn-add-pl" title="Add to Playlist">＋</button>` : ''}
             ${options.onDelete ? `<button class="icon-btn btn-del" title="Delete">✕</button>` : ''}
           </div>
         `;
         row.addEventListener('click', (e) => {
+          if (e.target.closest('.btn-dl-track')) {
+            e.stopPropagation();
+            options.onDownload(track);
+            return;
+          }
           if (e.target.closest('.btn-del')) {
             e.stopPropagation();
             options.onDelete(track);
@@ -674,6 +725,7 @@
         const ids = filtered.map((t) => t.id);
         filtered.forEach((t, idx) => {
           container.appendChild(createTrackRow(t, idx, ids, {
+            onDownload: (track) => downloadTrackFile(track),
             onAdd: (track) => openAddToPlaylistSheet(track),
             onDelete: async (track) => {
               if (!confirm(`Delete "${track.title}"?`)) return;
@@ -954,6 +1006,7 @@
             duration: meta.duration,
             artwork: meta.artwork,
             blob: file,
+            fileName: file.name,
             addedAt: Date.now()
           };
           await dbPut('tracks', track);
@@ -964,6 +1017,134 @@
         status.textContent = `Imported ${imported} song${imported === 1 ? '' : 's'} offline.`;
         e.target.value = '';
         renderLibrary();
+        updateStorageStatus();
+      });
+
+      // Direct Audio File URL Importer
+      async function importDirectAudioUrl() {
+        const urlInput = document.getElementById('direct-audio-url');
+        const titleInput = document.getElementById('direct-audio-title');
+        const artistInput = document.getElementById('direct-audio-artist');
+        const coverInput = document.getElementById('direct-audio-cover');
+        const btn = document.getElementById('btn-direct-save');
+        const statusEl = document.getElementById('direct-import-status');
+
+        const setStatus = (msg, type = '') => {
+          statusEl.textContent = msg;
+          statusEl.className = `direct-status${type ? ' ' + type : ''}`;
+          statusEl.style.display = 'block';
+        };
+
+        const rawUrl = urlInput.value.trim();
+        if (!rawUrl) {
+          setStatus('Please enter a direct audio file URL.', 'error');
+          return;
+        }
+
+        let parsedUrl;
+        try {
+          parsedUrl = new URL(rawUrl);
+          if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+            throw new Error('Unsupported protocol');
+          }
+        } catch {
+          setStatus('Please enter a valid http:// or https:// URL.', 'error');
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'Downloading...';
+        setStatus('Fetching audio file...');
+
+        try {
+          await requestPersistentStorage();
+
+          let res;
+          try {
+            res = await fetch(rawUrl);
+          } catch {
+            throw new Error('Could not download audio. The remote server may block CORS or be unreachable.');
+          }
+
+          if (!res.ok) {
+            throw new Error(`Download failed (HTTP ${res.status}).`);
+          }
+
+          const contentType = (res.headers.get('content-type') || '').toLowerCase();
+          if (contentType.includes('text/html') || contentType.includes('application/json') || contentType.includes('text/plain')) {
+            throw new Error(`URL returned ${contentType.split(';')[0]} instead of an audio file. Paste a direct link to .mp3, .m4a, .wav, .ogg, or .flac.`);
+          }
+
+          const blob = await res.blob();
+          if (!blob || blob.size === 0) {
+            throw new Error('Downloaded file is empty.');
+          }
+          if ((blob.type || '').toLowerCase().includes('text/html')) {
+            throw new Error('URL returned an HTML page instead of an audio file.');
+          }
+
+          setStatus('Extracting metadata & cover art...');
+          const pathName = decodeURIComponent(parsedUrl.pathname.split('/').pop() || 'track.mp3');
+          const meta = await extractMetadata(blob, pathName);
+
+          const hasAudioExt = /\.(mp3|m4a|aac|wav|ogg|flac|opus|webm)(\?|$)/i.test(rawUrl);
+          const hasAudioMime = (blob.type || '').toLowerCase().startsWith('audio/');
+          if (meta.duration === 0 && !hasAudioExt && !hasAudioMime) {
+            throw new Error('The downloaded file is not a playable audio file.');
+          }
+
+          let artwork = meta.artwork || null;
+          const coverUrl = coverInput.value.trim();
+          if (coverUrl) {
+            try {
+              const coverRes = await fetch(coverUrl);
+              if (coverRes.ok) {
+                const coverBlob = await coverRes.blob();
+                const dataUrl = await blobToDataURL(coverBlob);
+                if (dataUrl) artwork = dataUrl;
+              }
+            } catch {}
+          }
+
+          const title = titleInput.value.trim() || meta.title;
+          const artist = artistInput.value.trim() || meta.artist;
+
+          const track = {
+            id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
+            title,
+            artist,
+            duration: meta.duration,
+            artwork,
+            blob,
+            fileName: pathName,
+            sourceUrl: rawUrl,
+            addedAt: Date.now()
+          };
+
+          await dbPut('tracks', track);
+          tracks.push(track);
+          renderLibrary();
+          updateStorageStatus();
+
+          urlInput.value = '';
+          titleInput.value = '';
+          artistInput.value = '';
+          coverInput.value = '';
+          setStatus(`Saved "${title}" offline ✓`, 'success');
+        } catch (err) {
+          setStatus(err.message || 'Could not import audio URL.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Save Offline';
+        }
+      }
+
+      document.getElementById('btn-direct-save').addEventListener('click', importDirectAudioUrl);
+      document.getElementById('direct-audio-url').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          importDirectAudioUrl();
+        }
       });
 
       // Mini-Player & Now Playing Controls

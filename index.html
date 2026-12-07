@@ -204,6 +204,7 @@
     .track-art {
       width: 48px;
       height: 48px;
+      aspect-ratio: 1 / 1;
       border-radius: 10px;
       object-fit: cover;
       background: #1c1c22;
@@ -357,6 +358,8 @@
       left: 10px;
       right: 10px;
       bottom: calc(var(--tab-height) + var(--safe-bottom) + 8px);
+      max-width: 940px;
+      margin: 0 auto;
       height: var(--mini-height);
       background: var(--surface-strong);
       backdrop-filter: blur(24px);
@@ -380,6 +383,7 @@
     .mini-art {
       width: 44px;
       height: 44px;
+      aspect-ratio: 1 / 1;
       border-radius: 10px;
       object-fit: cover;
       background: #1c1c22;
@@ -434,6 +438,8 @@
       left: 0;
       right: 0;
       bottom: 0;
+      max-width: 960px;
+      margin: 0 auto;
       height: calc(var(--tab-height) + var(--safe-bottom));
       padding-bottom: var(--safe-bottom);
       background: rgba(14, 14, 18, 0.88);

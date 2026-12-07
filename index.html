@@ -6,19 +6,19 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Musik" />
-  <meta name="theme-color" content="#0a0a0c" />
+  <meta name="theme-color" content="#09090b" />
   <title>Musik — Offline Player</title>
   <link id="apple-touch-icon" rel="apple-touch-icon" href="" />
   <link id="pwa-manifest" rel="manifest" href="" />
   <style>
     :root {
-      --bg: #0a0a0c;
-      --surface: rgba(255, 255, 255, 0.06);
-      --surface-hover: rgba(255, 255, 255, 0.1);
-      --surface-strong: rgba(24, 24, 29, 0.88);
-      --border: rgba(255, 255, 255, 0.09);
-      --text: #f5f5f7;
-      --text-muted: #8e8e93;
+      --bg: #09090b;
+      --surface: rgba(255, 255, 255, 0.05);
+      --surface-hover: rgba(255, 255, 255, 0.09);
+      --surface-strong: rgba(18, 18, 22, 0.86);
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #fafafa;
+      --text-muted: #a1a1aa;
       --accent: #fa2d48;
       --accent-soft: rgba(250, 45, 72, 0.18);
       --safe-top: env(safe-area-inset-top, 0px);
@@ -178,13 +178,15 @@
     .track-item {
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 10px;
-      border-radius: 14px;
+      gap: 14px;
+      padding: 12px 14px;
+      border-radius: 16px;
       background: var(--surface);
       border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
       cursor: pointer;
-      transition: background 0.15s ease, transform 0.12s ease;
+      transition: background 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
     }
 
     .track-item:active {
@@ -239,19 +241,21 @@
     }
 
     .icon-btn {
-      width: 34px;
-      height: 34px;
+      width: 40px;
+      height: 40px;
       border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
       color: var(--text-muted);
       cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
     }
 
     .icon-btn:active {
       background: var(--surface-hover);
       color: var(--text);
+      transform: scale(0.92);
     }
 
     /* Playlists */

@@ -13,9 +13,9 @@
   <style>
     :root {
       --bg: #09090b;
-      --surface: rgba(255, 255, 255, 0.05);
-      --surface-hover: rgba(255, 255, 255, 0.09);
-      --surface-strong: rgba(18, 18, 22, 0.86);
+      --surface: #141418;
+      --surface-hover: #1c1c22;
+      --surface-strong: rgba(20, 20, 24, 0.94);
       --border: rgba(255, 255, 255, 0.08);
       --text: #fafafa;
       --text-muted: #a1a1aa;
@@ -62,8 +62,10 @@
       flex-direction: column;
       height: 100%;
       width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
       position: relative;
-      background: radial-gradient(circle at 50% -10%, rgba(250, 45, 72, 0.14), transparent 45%), var(--bg);
+      background: radial-gradient(circle at 50% -10%, rgba(250, 45, 72, 0.12), transparent 45%), var(--bg);
     }
 
     /* Header */
@@ -1756,8 +1758,8 @@
           const fileObj = new File([blob], item.file, { type: blob.type || 'audio/mpeg' });
           const meta = await extractMetadata(fileObj);
 
-          let artwork = meta.artwork;
-          if (!artwork && item.cover) {
+          let artwork = null;
+          if (item.cover) {
             try {
               const coverRes = await fetch(`./songs/${encodeURIComponent(item.cover)}`);
               if (coverRes.ok) {
@@ -1770,6 +1772,9 @@
                 });
               }
             } catch {}
+          }
+          if (!artwork) {
+            artwork = meta.artwork || null;
           }
 
           const track = {

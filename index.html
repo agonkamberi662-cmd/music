@@ -732,6 +732,7 @@
           </div>
           <textarea id="json-helper-output" readonly rows="5" style="width:100%;background:rgba(0,0,0,0.35);border:1px solid var(--border);border-radius:10px;padding:10px;font-family:monospace;font-size:12px;color:var(--text);resize:vertical;"></textarea>
         </div>
+        <div id="server-storage-status" style="font-size:12px;color:var(--text-muted);margin:0 4px 10px;"></div>
         <div id="server-status" class="status-card" style="display:none;margin-bottom:12px;"></div>
         <div id="server-list" class="track-list"></div>
       </section>
@@ -1626,12 +1627,48 @@
       // 9. SERVER TAB (./songs/songs.json) & JSON HELPER
       // =========================================================
       let serverSongs = [];
+      let isStoragePersisted = false;
+
+      async function requestPersistentStorage() {
+        try {
+          if (navigator.storage && navigator.storage.persisted) {
+            isStoragePersisted = await navigator.storage.persisted();
+            if (!isStoragePersisted && navigator.storage.persist) {
+              isStoragePersisted = await navigator.storage.persist();
+            }
+          }
+        } catch {}
+        updateStorageStatus();
+        return isStoragePersisted;
+      }
+
+      function updateStorageStatus() {
+        const el = document.getElementById('server-storage-status');
+        if (!el) return;
+        const count = tracks.length;
+        const label = count === 1 ? '1 track saved' : `${count} tracks saved`;
+        el.textContent = isStoragePersisted
+          ? `Offline Storage: Persisted ✓ • ${label}`
+          : `Offline Storage: ${label}`;
+      }
+
+      function normalizeKey(str) {
+        return (str || '').trim().toLowerCase();
+      }
+
+      function findSavedTrack(item) {
+        const targetFile = normalizeKey(item.file);
+        const targetTitle = normalizeKey(item.title);
+        const targetArtist = normalizeKey(item.artist);
+        return tracks.find((t) =>
+          (t.serverFile && normalizeKey(t.serverFile) === targetFile) ||
+          (item.id && t.id === item.id) ||
+          (normalizeKey(t.title) === targetTitle && normalizeKey(t.artist) === targetArtist)
+        );
+      }
 
       function isTrackSavedOffline(item) {
-        return tracks.some((t) =>
-          (t.serverFile && t.serverFile === item.file) ||
-          (t.title === item.title && t.artist === item.artist)
-        );
+        return Boolean(findSavedTrack(item));
       }
 
       async function fetchServerSongs() {
@@ -1680,8 +1717,8 @@
         const listEl = document.getElementById('server-list');
         listEl.innerHTML = '';
         serverSongs.forEach((item) => {
-          const saved = isTrackSavedOffline(item);
-          const savedTrack = saved ? tracks.find((t) => (t.serverFile && t.serverFile === item.file) || (`${t.artist} - ${t.title}` === `${item.artist} - ${item.title}`)) : null;
+          const savedTrack = findSavedTrack(item);
+          const saved = Boolean(savedTrack);
           const coverSrc = (savedTrack && savedTrack.artwork)
             ? savedTrack.artwork
             : (item.cover ? `./songs/${encodeURIComponent(item.cover)}` : FALLBACK_SVG);
@@ -1712,6 +1749,7 @@
         btn.disabled = true;
         btn.textContent = 'Downloading...';
         try {
+          await requestPersistentStorage();
           const res = await fetch(`./songs/${encodeURIComponent(item.file)}`);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const blob = await res.blob();
@@ -1748,6 +1786,7 @@
           tracks.unshift(track);
           renderLibrary();
           renderServerList();
+          updateStorageStatus();
         } catch (err) {
           btn.disabled = false;
           btn.textContent = 'Retry';
@@ -1794,6 +1833,7 @@
         playlists.sort((a, b) => b.createdAt - a.createdAt);
         renderLibrary();
         renderPlaylists();
+        await requestPersistentStorage();
       });
     })();
   </script>

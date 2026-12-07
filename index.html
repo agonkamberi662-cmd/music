@@ -1650,14 +1650,15 @@
           serverSongs = data.map((entry) => {
             if (typeof entry === 'string') {
               const parsed = parseFilename(entry);
-              return { file: entry, title: parsed.title, artist: parsed.artist };
+              return { file: entry, title: parsed.title, artist: parsed.artist, cover: null };
             }
             const file = entry.file || '';
             const parsed = parseFilename(file);
             return {
               file,
               title: entry.title || parsed.title,
-              artist: entry.artist || parsed.artist
+              artist: entry.artist || parsed.artist,
+              cover: entry.cover || null
             };
           }).filter((x) => x.file);
 
@@ -1680,10 +1681,14 @@
         listEl.innerHTML = '';
         serverSongs.forEach((item) => {
           const saved = isTrackSavedOffline(item);
+          const savedTrack = saved ? tracks.find((t) => (t.serverFile && t.serverFile === item.file) || (`${t.artist} - ${t.title}` === `${item.artist} - ${item.title}`)) : null;
+          const coverSrc = (savedTrack && savedTrack.artwork)
+            ? savedTrack.artwork
+            : (item.cover ? `./songs/${encodeURIComponent(item.cover)}` : FALLBACK_SVG);
           const row = document.createElement('div');
           row.className = 'track-item';
           row.innerHTML = `
-            <img class="track-art" src="${FALLBACK_SVG}" alt="" />
+            <img class="track-art" src="${coverSrc}" onerror="this.src='${FALLBACK_SVG}'" alt="" />
             <div class="track-info">
               <div class="track-title">${escapeHtml(item.title)}</div>
               <div class="track-meta">${escapeHtml(item.artist)} • ${escapeHtml(item.file)}</div>
@@ -1713,12 +1718,28 @@
           const fileObj = new File([blob], item.file, { type: blob.type || 'audio/mpeg' });
           const meta = await extractMetadata(fileObj);
 
+          let artwork = meta.artwork;
+          if (!artwork && item.cover) {
+            try {
+              const coverRes = await fetch(`./songs/${encodeURIComponent(item.cover)}`);
+              if (coverRes.ok) {
+                const coverBlob = await coverRes.blob();
+                artwork = await new Promise((resolve) => {
+                  const reader = new FileReader();
+                  reader.onload = () => resolve(reader.result);
+                  reader.onerror = () => resolve(null);
+                  reader.readAsDataURL(coverBlob);
+                });
+              }
+            } catch {}
+          }
+
           const track = {
             id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
             title: item.title || meta.title,
             artist: item.artist || meta.artist,
             duration: meta.duration,
-            artwork: meta.artwork,
+            artwork,
             blob,
             serverFile: item.file,
             addedAt: Date.now()

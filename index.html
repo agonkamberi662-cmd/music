@@ -6,16 +6,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Musik" />
-  <meta name="theme-color" content="#09090b" />
+  <meta name="theme-color" content="#07090f" />
   <title>Musik — Offline Player</title>
   <link id="apple-touch-icon" rel="apple-touch-icon" href="" />
   <link id="pwa-manifest" rel="manifest" href="" />
   <style>
     :root {
-      --bg: #09090b;
-      --surface: #12141a;
-      --surface-hover: #181c24;
-      --surface-strong: rgba(18, 20, 26, 0.92);
+      --bg: #07090f;
+      --surface: #0f141f;
+      --surface-hover: #161d2b;
+      --surface-strong: rgba(15, 20, 31, 0.92);
       --border: rgba(255, 255, 255, 0.08);
       --text: #fafafa;
       --text-muted: #a1a1aa;
@@ -207,9 +207,9 @@
       width: 48px;
       height: 48px;
       aspect-ratio: 1 / 1;
-      border-radius: 10px;
+      border-radius: 8px;
       object-fit: cover;
-      background: #1c1c22;
+      background: #161d2b;
       flex-shrink: 0;
     }
 
@@ -386,9 +386,9 @@
       width: 44px;
       height: 44px;
       aspect-ratio: 1 / 1;
-      border-radius: 10px;
+      border-radius: 8px;
       object-fit: cover;
-      background: #1c1c22;
+      background: #161d2b;
       flex-shrink: 0;
     }
 
@@ -1737,6 +1737,32 @@
 
           statusEl.style.display = 'none';
           renderServerList();
+
+          // Backfill missing cover art for already-saved tracks
+          for (const item of serverSongs) {
+            if (!item.cover) continue;
+            const savedTrack = findSavedTrack(item);
+            if (savedTrack && !savedTrack.artwork) {
+              try {
+                const coverRes = await fetch(`./songs/${encodeURIComponent(item.cover)}`);
+                if (coverRes.ok) {
+                  const coverBlob = await coverRes.blob();
+                  const dataUrl = await new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = () => resolve(null);
+                    reader.readAsDataURL(coverBlob);
+                  });
+                  if (dataUrl) {
+                    savedTrack.artwork = dataUrl;
+                    await dbPut('tracks', savedTrack);
+                    renderLibrary();
+                    renderServerList();
+                  }
+                }
+              } catch {}
+            }
+          }
         } catch (err) {
           statusEl.style.display = 'block';
           statusEl.innerHTML = `Could not load <code>./songs/songs.json</code> (${escapeHtml(err.message)}).<br>Create <code>./songs/songs.json</code> in your repo or use <strong>Generate JSON</strong> above.`;
@@ -1867,6 +1893,22 @@
         renderLibrary();
         renderPlaylists();
         await requestPersistentStorage();
+
+        // Backfill missing embedded ID3 artwork on existing IndexedDB tracks
+        let updated = false;
+        for (const t of tracks) {
+          if (!t.artwork && t.blob) {
+            try {
+              const meta = await extractMetadata(new File([t.blob], t.serverFile || `${t.title || 'track'}.mp3`));
+              if (meta.artwork) {
+                t.artwork = meta.artwork;
+                await dbPut('tracks', t);
+                updated = true;
+              }
+            } catch {}
+          }
+        }
+        if (updated) renderLibrary();
       });
     })();
   </script>

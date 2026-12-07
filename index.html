@@ -13,14 +13,16 @@
   <style>
     :root {
       --bg: #09090b;
-      --surface: #141418;
-      --surface-hover: #1c1c22;
-      --surface-strong: rgba(20, 20, 24, 0.94);
+      --surface: #12141a;
+      --surface-hover: #181c24;
+      --surface-strong: rgba(18, 20, 26, 0.92);
       --border: rgba(255, 255, 255, 0.08);
       --text: #fafafa;
       --text-muted: #a1a1aa;
-      --accent: #fa2d48;
-      --accent-soft: rgba(250, 45, 72, 0.18);
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-highlight: #60a5fa;
+      --accent-soft: rgba(59, 130, 246, 0.18);
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --tab-height: 58px;
@@ -65,7 +67,7 @@
       max-width: 960px;
       margin: 0 auto;
       position: relative;
-      background: radial-gradient(circle at 50% -10%, rgba(250, 45, 72, 0.12), transparent 45%), var(--bg);
+      background: radial-gradient(circle at 50% -10%, rgba(59, 130, 246, 0.18), transparent 48%), var(--bg);
     }
 
     /* Header */
@@ -197,8 +199,8 @@
     }
 
     .track-item.playing {
-      border-color: rgba(250, 45, 72, 0.5);
-      background: rgba(250, 45, 72, 0.08);
+      border-color: rgba(59, 130, 246, 0.55);
+      background: rgba(59, 130, 246, 0.1);
     }
 
     .track-art {
@@ -475,7 +477,7 @@
       position: fixed;
       inset: 0;
       z-index: 50;
-      background: linear-gradient(180deg, #1b151a 0%, #0a0a0c 60%);
+      background: linear-gradient(180deg, #101828 0%, #09090b 65%);
       display: flex;
       flex-direction: column;
       padding: calc(var(--safe-top) + 12px) 24px calc(var(--safe-bottom) + 24px);
@@ -1198,7 +1200,7 @@
           artist: track.artist,
           album: 'Musik Offline',
           artwork: [
-            { src: track.artwork || FALLBACK_SVG, sizes: '512x512', type: track.artwork ? 'image/jpeg' : 'image/svg+xml' }
+            { src: getTrackCover(track), sizes: '512x512', type: track.artwork ? 'image/jpeg' : 'image/svg+xml' }
           ]
         });
 
@@ -1223,6 +1225,26 @@
       // =========================================================
       // 6. UI RENDERING
       // =========================================================
+      function getTrackCover(track) {
+        if (track && track.artwork) return track.artwork;
+        const title = (track && track.title) ? track.title : 'Musik';
+        const artist = (track && track.artist) ? track.artist : '';
+        const palettes = [
+          ['#1d4ed8', '#06b6d4'],
+          ['#2563eb', '#4f46e5'],
+          ['#0284c7', '#3b82f6'],
+          ['#1e40af', '#0ea5e9'],
+          ['#312e81', '#2563eb']
+        ];
+        let hash = 0;
+        const key = `${title}-${artist}`;
+        for (let i = 0; i < key.length; i++) hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
+        const [c1, c2] = palettes[Math.abs(hash) % palettes.length];
+        const initials = (title.trim()[0] || 'M').toUpperCase() + (artist.trim()[0] || '♪').toUpperCase();
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs><rect width="200" height="200" rx="24" fill="url(#g)"/><text x="100" y="118" font-family="-apple-system,sans-serif" font-size="68" font-weight="700" fill="rgba(255,255,255,0.92)" text-anchor="middle">${initials}</text></svg>`;
+        return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+      }
+
       function updatePlayButtons() {
         const icon = audio.paused ? '▶' : '⏸';
         document.getElementById('mini-play').textContent = icon;
@@ -1232,7 +1254,7 @@
       function updatePlayerUI(track) {
         const mini = document.getElementById('mini-player');
         mini.classList.remove('hidden');
-        const art = track.artwork || FALLBACK_SVG;
+        const art = getTrackCover(track);
         document.getElementById('mini-art').src = art;
         document.getElementById('mini-title').textContent = track.title;
         document.getElementById('mini-artist').textContent = track.artist;
@@ -1250,7 +1272,7 @@
         const row = document.createElement('div');
         row.className = `track-item${isPlaying ? ' playing' : ''}`;
         row.innerHTML = `
-          <img class="track-art" src="${track.artwork || FALLBACK_SVG}" alt="" />
+          <img class="track-art" src="${getTrackCover(track)}" alt="" />
           <div class="track-info">
             <div class="track-title">${escapeHtml(track.title)}</div>
             <div class="track-meta">${escapeHtml(track.artist)} • ${formatTime(track.duration)}</div>
@@ -1729,7 +1751,7 @@
           const saved = Boolean(savedTrack);
           const coverSrc = (savedTrack && savedTrack.artwork)
             ? savedTrack.artwork
-            : (item.cover ? `./songs/${encodeURIComponent(item.cover)}` : FALLBACK_SVG);
+            : (item.cover ? `./songs/${encodeURIComponent(item.cover)}` : getTrackCover(item));
           const row = document.createElement('div');
           row.className = 'track-item';
           row.innerHTML = `

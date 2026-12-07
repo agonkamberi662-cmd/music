@@ -6,17 +6,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Musik" />
-  <meta name="theme-color" content="#07090f" />
+  <meta name="theme-color" content="#060911" />
   <title>Musik — Offline Player</title>
   <link id="apple-touch-icon" rel="apple-touch-icon" href="" />
   <link id="pwa-manifest" rel="manifest" href="" />
   <style>
     :root {
-      --bg: #07090f;
-      --surface: #0f141f;
-      --surface-hover: #161d2b;
-      --surface-strong: rgba(15, 20, 31, 0.92);
-      --border: rgba(255, 255, 255, 0.08);
+      --bg: #060911;
+      --surface: #0d1320;
+      --surface-hover: #141c2f;
+      --surface-strong: rgba(13, 19, 32, 0.94);
+      --border: rgba(148, 163, 184, 0.14);
       --text: #fafafa;
       --text-muted: #a1a1aa;
       --accent: #3b82f6;
@@ -62,7 +62,8 @@
     .app {
       display: flex;
       flex-direction: column;
-      height: 100%;
+      height: 100vh;
+      height: 100dvh;
       width: 100%;
       max-width: 960px;
       margin: 0 auto;
@@ -723,6 +724,26 @@
           <input id="file-input" type="file" accept="audio/*" multiple style="display:none;" />
         </label>
         <div id="import-status" class="status-card" style="display:none;"></div>
+
+        <div class="status-card" style="margin-bottom:14px;">
+          <div style="font-weight:700;font-size:15px;color:var(--text);margin-bottom:6px;">Import from Link (Spotify / YouTube Music)</div>
+          <p style="margin:0 0 10px;font-size:13px;color:var(--text-muted);">Paste a Spotify or YouTube Music URL to fetch metadata and generate a <code>songs.json</code> entry. Full offline audio files must be placed in <code>./songs/</code> and pushed to GitHub.</p>
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <input id="link-import-url" type="url" placeholder="https://open.spotify.com/track/... or https://music.youtube.com/..." style="flex:1;min-width:0;background:rgba(0,0,0,0.35);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--text);" />
+            <button id="btn-link-lookup" class="btn-pill primary" style="padding:10px 16px;flex-shrink:0;">Lookup</button>
+          </div>
+          <div id="link-import-result" style="display:none;border-top:1px solid var(--border);padding-top:10px;">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+              <img id="link-result-art" class="track-art" src="" alt="" />
+              <div style="min-width:0;flex:1;">
+                <div id="link-result-title" class="track-title"></div>
+                <div id="link-result-artist" class="track-meta"></div>
+              </div>
+              <button id="btn-link-copy-json" class="header-action" style="font-size:12px;padding:7px 11px;flex-shrink:0;">Copy songs.json Entry</button>
+            </div>
+          </div>
+        </div>
+
         <div class="status-card">
           <strong>iPhone Tip:</strong> Tap Share → <em>Add to Home Screen</em> in Safari for full-screen standalone mode, offline app caching, and uninterrupted Lock Screen playback.
         </div>
@@ -1656,6 +1677,47 @@
       // =========================================================
       // 9. SERVER TAB (./songs/songs.json) & JSON HELPER
       // =========================================================
+      document.getElementById('btn-link-lookup').addEventListener('click', async () => {
+        const url = document.getElementById('link-import-url').value.trim();
+        const resultEl = document.getElementById('link-import-result');
+        if (!url) return;
+        let oembedUrl = null;
+        if (url.includes('open.spotify.com')) {
+          oembedUrl = `https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`;
+        } else if (url.includes('youtube.com') || url.includes('youtu.be')) {
+          oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
+        } else {
+          alert('Please enter a valid Spotify or YouTube / YouTube Music URL.');
+          return;
+        }
+        try {
+          const res = await fetch(oembedUrl);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const title = data.title || 'Unknown Title';
+          const artist = data.author_name || 'Unknown Artist';
+          const thumb = data.thumbnail_url || getTrackCover({ title, artist });
+          document.getElementById('link-result-art').src = thumb;
+          document.getElementById('link-result-title').textContent = title;
+          document.getElementById('link-result-artist').textContent = artist;
+          resultEl.dataset.entry = JSON.stringify({ file: `${title} - ${artist}.mp3`, title, artist }, null, 2);
+          resultEl.style.display = 'block';
+        } catch (err) {
+          alert(`Could not fetch link metadata (${err.message}).`);
+        }
+      });
+
+      document.getElementById('btn-link-copy-json').addEventListener('click', async (e) => {
+        const entry = document.getElementById('link-import-result').dataset.entry;
+        if (!entry) return;
+        try {
+          await navigator.clipboard.writeText(entry);
+          e.target.textContent = 'Copied ✓';
+          setTimeout(() => { e.target.textContent = 'Copy songs.json Entry'; }, 1800);
+        } catch {
+          alert(entry);
+        }
+      });
       let serverSongs = [];
       let isStoragePersisted = false;
 
